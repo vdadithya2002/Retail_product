@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+<title>Snack Detection AI</title>
+
+<style>
+
+body{
+font-family:Arial;
+text-align:center;
+background:#f0f0f0;
+}
+
+.container{
+margin-top:50px;
+}
+
+.upload{
+background:white;
+padding:30px;
+width:400px;
+margin:auto;
+border-radius:10px;
+box-shadow:0px 0px 10px rgba(0,0,0,0.1);
+}
+
+button{
+padding:10px 20px;
+background:#2196F3;
+color:white;
+border:none;
+border-radius:5px;
+cursor:pointer;
+transition:background 0.3s;
+}
+
+button:hover{
+background:#0b7dda;
+}
+
+button:disabled{
+background:#ccc;
+cursor:not-allowed;
+}
+
+img,video{
+margin-top:20px;
+max-width:500px;
+}
+
+.loading-container {
+display: none;
+text-align: center;
+padding: 30px;
+}
+
+.spinner {
+border: 4px solid #f3f3f3;
+border-top: 4px solid #2196F3;
+border-radius: 50%;
+width: 50px;
+height: 50px;
+animation: spin 1s linear infinite;
+margin: 20px auto;
+}
+
+@keyframes spin {
+0% { transform: rotate(0deg); }
+100% { transform: rotate(360deg); }
+}
+
+.loading-text {
+color: #666;
+font-size: 16px;
+margin-top: 15px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>Retail Snack Detection</h2>
+
+<div class="upload">
+
+<form id="detectionForm">
+
+<input type="file" name="file" accept="image/*,video/*" required id="fileInput">
+
+<br><br>
+
+<button type="submit" id="submitBtn">Run Detection</button>
+
+</form>
+
+<div class="loading-container" id="loadingContainer">
+<div class="spinner"></div>
+<p class="loading-text">Running detection... Please wait</p>
+</div>
+
+<div id="resultContainer">
+{% if result %}
+
+<h3>Detection Result</h3>
+
+{% if result.endswith('.mp4') %}
+<video controls>
+<source src="{{ result }}">
+</video>
+{% else %}
+<img src="{{ result }}">
+{% endif %}
+
+{% endif %}
+</div>
+
+</div>
+
+</div>
+
+<script>
+document.getElementById('detectionForm').addEventListener('submit', async function(e) {
+  e.preventDefault();
+  
+  const fileInput = document.getElementById('fileInput');
+  const file = fileInput.files[0];
+  
+  if (!file) {
+    alert('Please select a file');
+    return;
+  }
+  
+  const formData = new FormData();
+  formData.append('file', file);
+  
+  // Show loading spinner
+  document.getElementById('loadingContainer').style.display = 'block';
+  document.getElementById('submitBtn').disabled = true;
+  
+  try {
+    const response = await fetch('/detect', {
+      method: 'POST',
+      body: formData
+    });
+    
+    const html = await response.text();
+    
+    // Extract result URL from HTML - look for the result variable in the template
+    let resultUrl = null;
+    
+    // Try multiple patterns to find the video/image URL
+    const patterns = [
+      /result["']?\s*:\s*["']([^"']*?\.mp4)/i,
+      /result["']?\s*:\s*["']([^"']*?\.(jpg|jpeg|png))/i,
+      /src=["']([^"']*?\.mp4)["']/i,
+      /src=["']([^"']*?\.(jpg|jpeg|png))["']/i,
+      /\/static\/results\/([^"'<>\s]+\.mp4)/i,
+      /\/static\/results\/([^"'<>\s]+\.(jpg|jpeg|png))/i
+    ];
+    
+    for (let pattern of patterns) {
+      const match = html.match(pattern);
+      if (match) {
+        resultUrl = match[1];
+        if (!resultUrl.startsWith('/')) {
+          resultUrl = '/static/results/' + resultUrl;
+        }
+        break;
+      }
+    }
+    
+    if (resultUrl) {
+      const resultContainer = document.getElementById('resultContainer');
+      
+      // Check if it's video or image
+      if (resultUrl.endsWith('.mp4')) {
+        resultContainer.innerHTML = '<h3>Detection Result</h3><video controls width="100%" style="max-width:500px;"><source src="' + resultUrl + '" type="video/mp4">Your browser does not support the video tag.</video>';
+      } else {
+        resultContainer.innerHTML = '<h3>Detection Result</h3><img src="' + resultUrl + '">';
+      }
+      console.log('Result URL:', resultUrl);
+    } else {
+      console.error('Could not extract result URL from response');
+      console.log('Response HTML snippet:', html.substring(0, 1000));
+    }
+    
+  } catch (error) {
+    alert('Error during detection: ' + error.message);
+    console.error('Error:', error);
+  } finally {
+    // Hide loading spinner
+    document.getElementById('loadingContainer').style.display = 'none';
+    document.getElementById('submitBtn').disabled = false;
+  }
+});
+</script>
+
+</body>
+
+</html>
