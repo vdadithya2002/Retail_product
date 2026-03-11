@@ -44,9 +44,15 @@ background:#ccc;
 cursor:not-allowed;
 }
 
-img,video{
+img{
 margin-top:20px;
 max-width:500px;
+}
+
+.error-message {
+color: #c62828;
+font-weight: bold;
+margin-top: 20px;
 }
 
 .loading-container {
@@ -90,7 +96,7 @@ margin-top: 15px;
 
 <form id="detectionForm">
 
-<input type="file" name="file" accept="image/*,video/*" required id="fileInput">
+<input type="file" name="file" accept="image/*" required id="fileInput">
 
 <br><br>
 
@@ -104,18 +110,14 @@ margin-top: 15px;
 </div>
 
 <div id="resultContainer">
+{% if error %}
+<p class="error-message">{{ error }}</p>
+{% endif %}
 {% if result %}
 
 <h3>Detection Result</h3>
 
-{% if result.endswith('.mp4') %}
-<video controls>
-<source src="{{ result }}">
-</video>
-{% else %}
 <img src="{{ result }}">
-{% endif %}
-
 {% endif %}
 </div>
 
@@ -149,44 +151,12 @@ document.getElementById('detectionForm').addEventListener('submit', async functi
     });
     
     const html = await response.text();
-    
-    // Extract result URL from HTML - look for the result variable in the template
-    let resultUrl = null;
-    
-    // Try multiple patterns to find the video/image URL
-    const patterns = [
-      /result["']?\s*:\s*["']([^"']*?\.mp4)/i,
-      /result["']?\s*:\s*["']([^"']*?\.(jpg|jpeg|png))/i,
-      /src=["']([^"']*?\.mp4)["']/i,
-      /src=["']([^"']*?\.(jpg|jpeg|png))["']/i,
-      /\/static\/results\/([^"'<>\s]+\.mp4)/i,
-      /\/static\/results\/([^"'<>\s]+\.(jpg|jpeg|png))/i
-    ];
-    
-    for (let pattern of patterns) {
-      const match = html.match(pattern);
-      if (match) {
-        resultUrl = match[1];
-        if (!resultUrl.startsWith('/')) {
-          resultUrl = '/static/results/' + resultUrl;
-        }
-        break;
-      }
-    }
-    
-    if (resultUrl) {
-      const resultContainer = document.getElementById('resultContainer');
-      
-      // Check if it's video or image
-      if (resultUrl.endsWith('.mp4')) {
-        resultContainer.innerHTML = '<h3>Detection Result</h3><video controls width="100%" style="max-width:500px;"><source src="' + resultUrl + '" type="video/mp4">Your browser does not support the video tag.</video>';
-      } else {
-        resultContainer.innerHTML = '<h3>Detection Result</h3><img src="' + resultUrl + '">';
-      }
-      console.log('Result URL:', resultUrl);
-    } else {
-      console.error('Could not extract result URL from response');
-      console.log('Response HTML snippet:', html.substring(0, 1000));
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    const nextResult = doc.getElementById('resultContainer');
+
+    if (nextResult) {
+      document.getElementById('resultContainer').innerHTML = nextResult.innerHTML;
     }
     
   } catch (error) {

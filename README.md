@@ -1,12 +1,12 @@
 # Retail Snack Detector
 
-FastAPI web app for detecting retail snack products in uploaded images and videos using a trained YOLO model.
+FastAPI web app for detecting retail snack products in uploaded images using a trained YOLO model.
 
 ## Features
 
-- Upload an image or video from the browser
+- Upload an image from the browser
 - Run YOLO-based retail snack detection
-- Preview annotated image or processed video in the same page
+- Preview the annotated image in the same page
 - Limits large media dimensions to reduce processing cost
 
 ## Project Structure
@@ -50,12 +50,12 @@ The app starts on `http://127.0.0.1:10000` by default. You can override the port
 ## Usage
 
 1. Open the app in your browser.
-2. Upload an image or video file.
+2. Upload an image file.
 3. Wait for inference to finish.
 4. View the annotated result on the page.
 
 ## Notes
 
-- Video processing is limited to the first 300 frames.
+- Video uploads are intentionally disabled for deployment compatibility.
 - Uploaded files and generated results are runtime artifacts and should not be committed.
 - The model file is stored at `model/best.pt`.

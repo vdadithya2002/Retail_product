@@ -30,102 +30,44 @@ def home(request: Request):
 
 @app.post("/detect")
 async def detect(request: Request, file: UploadFile = File(...)):
-
     filename = str(uuid.uuid4()) + "_" + file.filename
     upload_path = os.path.join(UPLOAD_DIR, filename)
+    allowed_extensions = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
+
+    if not filename.lower().endswith(allowed_extensions):
+        return templates.TemplateResponse(
+            "index.html",
+            {
+                "request": request,
+                "error": "Only image uploads are supported in deployment.",
+            },
+            status_code=400,
+        )
 
     with open(upload_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
-    # Check if it's a video
-    is_video = filename.lower().endswith(('.mp4', '.avi', '.mov', '.mkv', '.flv', '.wmv'))
+    img = cv2.imread(upload_path)
+    if img is not None:
+        h, w = img.shape[:2]
+        if h > 1280 or w > 1280:
+            scale = 1280 / max(h, w)
+            new_h, new_w = int(h * scale), int(w * scale)
+            img = cv2.resize(img, (new_w, new_h))
+            cv2.imwrite(upload_path, img)
 
-    if not is_video:
-        # Handle image files
-        img = cv2.imread(upload_path)
-        if img is not None:
-            h, w = img.shape[:2]
-            if h > 1280 or w > 1280:
-                # Resize to max 1280px on longest side
-                scale = 1280 / max(h, w)
-                new_h, new_w = int(h * scale), int(w * scale)
-                img = cv2.resize(img, (new_w, new_h))
-                cv2.imwrite(upload_path, img)
+    results = model.predict(
+        source=upload_path,
+        imgsz=640,
+        conf=0.25,
+        save=False,
+    )
 
-        results = model.predict(
-            source=upload_path,
-            save=True,
-            conf=0.25,
-            imgsz=640,
-            exist_ok=True
-        )
-
-        # Get the output image from YOLO results
-        output_file = os.path.basename(results[0].path)
-        source_path = os.path.join(results[0].save_dir, output_file)
-        
-        # Copy to static/results directory
-        dest_path = os.path.join(RESULT_DIR, output_file)
-        if os.path.exists(source_path):
-            shutil.copy(source_path, dest_path)
-        
-        result_url = f"/static/results/{output_file}"
-
-    else:
-        # Handle video files with frame-by-frame processing
-        output_filename = os.path.splitext(filename)[0] + "_detected.mp4"
-        output_path = os.path.join(RESULT_DIR, output_filename)
-        
-        # Open video
-        cap = cv2.VideoCapture(upload_path)
-        fps = cap.get(cv2.CAP_PROP_FPS)
-        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        
-        # Resize if too large
-        if height > 1280 or width > 1280:
-            scale = 1280 / max(height, width)
-            width = int(width * scale)
-            height = int(height * scale)
-        
-        # Initialize video writer
-        fourcc = cv2.VideoWriter_fourcc(*'avc1')
-        out = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
-        
-        frame_count = 0
-        while True:
-            ret, frame = cap.read()
-            if not ret:
-                break
-            
-            # Resize frame if needed
-            if frame.shape[0] > 1280 or frame.shape[1] > 1280:
-                scale = 1280 / max(frame.shape[0], frame.shape[1])
-                new_h, new_w = int(frame.shape[0] * scale), int(frame.shape[1] * scale)
-                frame = cv2.resize(frame, (new_w, new_h))
-            
-            # Run detection on frame
-            results = model.predict(frame, conf=0.25, imgsz=640, verbose=False)
-            
-            # Plot results on frame
-            annotated_frame = results[0].plot()
-            
-            # Resize back to output size if needed
-            if annotated_frame.shape[0] != height or annotated_frame.shape[1] != width:
-                annotated_frame = cv2.resize(annotated_frame, (width, height))
-            
-            # Write frame
-            out.write(annotated_frame)
-            frame_count += 1
-            
-            # Limit processing to first 300 frames to save time
-            if frame_count >= 300:
-                break
-        
-        cap.release()
-        out.release()
-        
-        result_url = f"/static/results/{output_filename}"
+    output_file = os.path.basename(upload_path)
+    dest_path = os.path.join(RESULT_DIR, output_file)
+    annotated_image = results[0].plot()
+    cv2.imwrite(dest_path, annotated_image)
+    result_url = f"/static/results/{output_file}"
 
     return templates.TemplateResponse(
         "index.html",
